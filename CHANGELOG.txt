@@ -1,3 +1,9 @@
+# wdmich7-98 1.1 (WDMHDA 5.00.2195.27) 2026-12-27
+- the keyboard volume up and down keys change the master volume, in 2 dB steps,
+  and the Windows volume control follows (ThinkPad T61: the firmware only
+  handles mute). Switch: VolumeKeys under Settings in the INF
+- fixed the volume balance: left and right were swapped
+
 # wdmich7-98 1.0 (WDMHDA 5.00.2195.26) 2026-10-27
 - SoundMAX ThinkPad support (AD1981HD, AD1984, AD1984A) using the init and
   restore verbs, converter limit and EAPD pin of the Analog Devices XP driver

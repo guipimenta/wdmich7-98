@@ -28,6 +28,12 @@ playback through the internal speaker.
   made the internal speaker play.
 - **Headphone handling as in XP:** the speaker is only switched off for
   headphones where the XP driver does it (AD1984A 20FB).
+- **Volume keys:** the volume up and down keys change the Windows master volume
+  in 2 dB steps, and an open volume control follows. On the T61 the firmware
+  only handles mute and sends the other two as keyboard scancodes (`E0 30` and
+  `E0 2E`) that Windows 98 ignores, so the driver registers them as hot keys
+  with the Windows keyboard driver (`src/volkeys.cpp`). Windows 98/Me only; set
+  `HKR,Settings,VolumeKeys` to 0 to turn it off.
 - **Registry override:** `HKR,InitVerbs` / `HKR,RemVerbs` in the XP INF format
   replace the built-in lists, so XP INF lines can be pasted unchanged.
 - **Diagnostics:** the driver stores a fixed-size codec snapshot (`StateInit`,
@@ -48,8 +54,8 @@ How each setting was found in the XP binary is documented in
 3. If asked about an older ksuser.dll or stream.sys, keep the newer file.
 4. Restart. Check that Volume and Wave are up and not muted.
 
-On these ThinkPads the volume and mute buttons are handled by the laptop's
-firmware. If there is no sound, press mute once and then volume up.
+The mute button is handled by the laptop's firmware, and Windows does not show
+it. If there is no sound, press mute once and then volume up.
 
 Like upstream, the driver is playback only.
 

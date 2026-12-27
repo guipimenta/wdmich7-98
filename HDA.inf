@@ -11,7 +11,7 @@ Signature="$CHICAGO$"
 Class=MEDIA
 ClassGUID={4d36e96c-e325-11ce-bfc1-08002be10318}
 provider=%MFG%
-DriverVer=10/27/2026,5.00.2195.26
+DriverVer=12/27/2026,5.00.2195.27
 
 [SourceDisksNames]
 222=%DiskDescription%,,,
@@ -125,6 +125,8 @@ HKR,Settings,AllowHighRate,0x00010001,0
 HKR,Settings,AllowHighDepth,0x00010001,0
 ; Allow blind probe of all 16 codec slots if STATESTS is 0 (off by default to prevent hangs)
 HKR,Settings,AllowBlindProbe,0x00010001,0
+; Keyboard volume up/down keys change the master volume (Windows 98/Me only)
+HKR,Settings,VolumeKeys,0x00010001,1
 
 ; SoundMAX (Analog Devices) ThinkPad codecs get the init verbs of the XP
 ; SoundMAX driver built in (see ADI_NOTES.md). To replace them, add a list in

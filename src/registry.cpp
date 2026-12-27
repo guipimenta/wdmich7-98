@@ -23,6 +23,7 @@ namespace Registry {
 	BOOLEAN allowHighRate;
 	BOOLEAN allowHighDepth;
 	BOOLEAN allowBlindProbe;
+	BOOLEAN volumeKeys;
 	BOOLEAN isWin2kOrLater;
 	ULONG initVerbs[REG_MAX_VERBS];
 	ULONG numInitVerbs;
@@ -40,7 +41,8 @@ namespace Registry {
 		{ L"ForcePioMode",        &forcePioMode,        FALSE },
 		{ L"AllowHighRate",       &allowHighRate,       FALSE },
 		{ L"AllowHighDepth",      &allowHighDepth,      FALSE },
-		{ L"AllowBlindProbe",     &allowBlindProbe,     FALSE }
+		{ L"AllowBlindProbe",     &allowBlindProbe,     FALSE },
+		{ L"VolumeKeys",          &volumeKeys,          TRUE  }
 	};
 }
 

@@ -146,6 +146,10 @@ SOURCE=.\minwave.cpp
 
 SOURCE=.\registry.cpp
 # End Source File
+# Begin Source File
+
+SOURCE=.\volkeys.cpp
+# End Source File
 # End Group
 # Begin Group "Header Files"
 
@@ -157,6 +161,10 @@ SOURCE=.\codec.h
 # Begin Source File
 
 SOURCE=.\codec_adi.h
+# End Source File
+# Begin Source File
+
+SOURCE=.\volkeys.h
 # End Source File
 # Begin Source File
 

@@ -39,6 +39,17 @@ private:
 
     BOOLEAN             BoardNotResponsive; // Indicates dead hardware.
 
+    // Keyboard volume keys: a timer collects the key presses and a work item
+    // changes the volume, because codec verbs need PASSIVE_LEVEL.
+    PPORTEVENTS         PortEvents;         // Tells Windows the volume changed.
+    KTIMER              VolumeKeyTimer;
+    KDPC                VolumeKeyDpc;
+    WORK_QUEUE_ITEM     VolumeKeyWorkItem;
+    KEVENT              VolumeKeyWorkerIdle;
+    LONG                VolumeKeyWorkQueued;
+    LONG                VolumeKeySteps;     // Steps handed to the work item.
+    BOOLEAN             VolumeKeysActive;
+
     /*************************************************************************
      * CMiniportTopologyHDA methods
      *
@@ -61,6 +72,27 @@ private:
         BYTE Bits,
         BYTE Shift,
         BYTE Value
+    );
+    void StepMasterVolume
+    (
+        IN      LONG    Steps
+    );
+    void StartVolumeKeys
+    (   void
+    );
+    void StopVolumeKeys
+    (   void
+    );
+    static VOID NTAPI VolumeKeyDpcRoutine
+    (
+        IN      PKDPC   Dpc,
+        IN      PVOID   Context,
+        IN      PVOID   Argument1,
+        IN      PVOID   Argument2
+    );
+    static VOID NTAPI VolumeKeyWorker
+    (
+        IN      PVOID   Context
     );
 
 public:
@@ -140,6 +172,12 @@ public:
     PropertyHandler_CpuResources
     (
         IN      PPCPROPERTY_REQUEST PropertyRequest
+    );
+    friend
+    NTSTATUS
+    EventHandler_ControlChange
+    (
+        IN      PPCEVENT_REQUEST EventRequest
     );
 };
 

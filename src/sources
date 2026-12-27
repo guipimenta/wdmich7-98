@@ -22,4 +22,5 @@ SOURCES=\
         mintopo.cpp     \
         minwave.cpp     \
         registry.cpp    \
+        volkeys.cpp     \
         HDA.rc

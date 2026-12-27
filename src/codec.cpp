@@ -1541,8 +1541,8 @@ STDMETHODIMP_(void) HDA_Codec::hda_set_node_gain(ULONG node, ULONG node_type, UL
 	if (InShutdown) return;
 	
 	//ch bit 0: left channel bit 1: right channel
-	ch &= 3;
-	ULONG payload = ch << 12;
+	//The verb has them the other way round: bit 13 is left, bit 12 is right.
+	ULONG payload = ((ch & 1) << 13) | ((ch & 2) << 11);
 
 	//set type of node
 	if((node_type & HDA_OUTPUT_NODE) == HDA_OUTPUT_NODE) {

@@ -247,6 +247,29 @@ PCPROPERTY_ITEM PropertiesVolume[] =
 DEFINE_PCAUTOMATION_TABLE_PROP(AutomationVolume,PropertiesVolume);
 
 /*****************************************************************************
+ * EventsMasterVolume
+ *****************************************************************************
+ * Lets Windows follow volume changes made with the keyboard volume keys.
+ */
+static
+PCEVENT_ITEM EventsMasterVolume[] =
+{
+    {
+        &KSEVENTSETID_AudioControlChange,
+        KSEVENT_CONTROL_CHANGE,
+        KSEVENT_TYPE_ENABLE | KSEVENT_TYPE_BASICSUPPORT,
+        EventHandler_ControlChange
+    }
+};
+
+/*****************************************************************************
+ * AutomationMasterVolume
+ *****************************************************************************
+ * Automation table for the master volume control.
+ */
+DEFINE_PCAUTOMATION_TABLE_PROP_EVENT(AutomationMasterVolume,PropertiesVolume,EventsMasterVolume);
+
+/*****************************************************************************
  * PropertiesAgc
  *****************************************************************************
  * Properties for AGC controls.
@@ -497,7 +520,7 @@ PCNODE_DESCRIPTOR TopologyNodes[] =
     // LINEOUT_VOL
     {
         0,                      // Flags
-        &AutomationVolume,      // AutomationTable
+        &AutomationMasterVolume, // AutomationTable
         &KSNODETYPE_VOLUME,     // Type
         &KSAUDFNAME_MASTER_VOLUME // Name
     },

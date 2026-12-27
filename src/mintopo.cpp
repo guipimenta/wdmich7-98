@@ -6,12 +6,17 @@
 
 #include "limits.h"
 #include "mintopo.h"
+#include "registry.h"
+#include "volkeys.h"
 
 #define STR_MODULENAME "HDAtopo: "
 
 #define CHAN_LEFT       0
 #define CHAN_RIGHT      1
 #define CHAN_MASTER     (-1)
+
+// How often the timer looks for volume key presses, in ms
+#define VOLUME_KEY_POLL_MS  50
 
 static BOOL MasterMuteCache = FALSE;
 
@@ -140,6 +145,12 @@ CMiniportTopologyHDA::
 
     _DbgPrintF(DEBUGLVL_VERBOSE,("[CMiniportTopologyHDA::~CMiniportTopologyHDA]"));
 
+    StopVolumeKeys();
+
+    if (PortEvents)
+    {
+        PortEvents->Release();
+    }
     if (Port)
     {
         Port->Release();
@@ -194,6 +205,20 @@ Init
         {
          //   AdapterCommon->MixerReset();
         }
+    }
+
+    if (NT_SUCCESS(ntStatus))
+    {
+        //
+        // Failure here is not fatal: without it the volume keys still work,
+        // but an open volume control does not move with them.
+        //
+        if (!NT_SUCCESS(Port->QueryInterface(IID_IPortEvents, (PVOID *) &PortEvents)))
+        {
+            PortEvents = NULL;
+        }
+
+        StartVolumeKeys();
     }
 
     if( !NT_SUCCESS(ntStatus) )
@@ -1434,4 +1459,205 @@ WriteBitsToMixer
         AdapterCommon->MixerRegWrite( Reg,
                                       (data & ~mask) | ( (Value << Shift) & mask));
     }
+}
+
+/*****************************************************************************
+ * EventHandler_ControlChange()
+ *****************************************************************************
+ * Registers listeners for master volume changes made by the driver itself.
+ */
+static
+NTSTATUS
+EventHandler_ControlChange
+(
+    IN      PPCEVENT_REQUEST    EventRequest
+)
+{
+    ASSERT(EventRequest);
+
+    CMiniportTopologyHDA *that =
+        (CMiniportTopologyHDA *) EventRequest->MajorTarget;
+
+    if ((EventRequest->Node != LINEOUT_VOL) || !that->PortEvents)
+    {
+        return STATUS_INVALID_PARAMETER;
+    }
+
+    switch (EventRequest->Verb)
+    {
+        case PCEVENT_VERB_SUPPORT:
+        case PCEVENT_VERB_REMOVE:   // nothing to undo on our side
+            return STATUS_SUCCESS;
+
+        case PCEVENT_VERB_ADD:
+            if (EventRequest->EventEntry)
+            {
+                that->PortEvents->AddEventToEventList(EventRequest->EventEntry);
+                return STATUS_SUCCESS;
+            }
+            break;
+    }
+
+    return STATUS_INVALID_PARAMETER;
+}
+
+/*****************************************************************************
+ * CMiniportTopologyHDA::StepMasterVolume()
+ *****************************************************************************
+ * Moves the master volume by a number of 2 dB steps, the smallest the control
+ * has, and tells Windows about it.
+ */
+void
+CMiniportTopologyHDA::
+StepMasterVolume
+(
+    IN      LONG    Steps
+)
+{
+    // Start from the level Windows shows. The mixer registers are not loaded
+    // until Windows first sets them.
+    PLONG   Level = &ControlValueCache[AccessParams[LINEOUT_VOL].CacheOffset];
+    LONG    Count[2];
+    LONG    Loudest;
+    int     channel;
+
+    Count[CHAN_LEFT]  = VolumeLevelToMixerCount(Level[CHAN_LEFT]);
+    Count[CHAN_RIGHT] = VolumeLevelToMixerCount(Level[CHAN_RIGHT]);
+
+    // Stop when the louder channel is at the top, to keep the balance.
+    Loudest = max(Count[CHAN_LEFT], Count[CHAN_RIGHT]);
+    if (Steps > 0x1F - Loudest)
+    {
+        Steps = 0x1F - Loudest;
+    }
+
+    for (channel = CHAN_LEFT; channel <= CHAN_RIGHT; channel++)
+    {
+        Count[channel] = max(Count[channel] + Steps, 0);
+        Level[channel] = (Count[channel] - 0x1F) * 0x20000;     // 2 dB * 0x10000
+
+        WriteBitsToMixer( BYTE(AccessParams[LINEOUT_VOL].BaseRegister + channel),
+                          5,
+                          3,
+                          BYTE(Count[channel]) );
+    }
+
+    if (PortEvents)
+    {
+        PortEvents->GenerateEventList( (GUID *) &KSEVENTSETID_AudioControlChange,
+                                       KSEVENT_CONTROL_CHANGE,
+                                       FALSE,
+                                       ULONG(-1),
+                                       TRUE,
+                                       LINEOUT_VOL );
+    }
+}
+
+/*****************************************************************************
+ * CMiniportTopologyHDA::StartVolumeKeys()
+ *****************************************************************************
+ * Starts listening to the keyboard volume keys, where Windows does not do it.
+ */
+void
+CMiniportTopologyHDA::
+StartVolumeKeys
+(   void
+)
+{
+    LARGE_INTEGER due;
+
+    if (!Registry::volumeKeys || !VolumeKeys::Hook())
+    {
+        return;
+    }
+
+    VolumeKeyWorkQueued = 0;
+    KeInitializeEvent(&VolumeKeyWorkerIdle, NotificationEvent, TRUE);
+    KeInitializeTimer(&VolumeKeyTimer);
+    KeInitializeDpc(&VolumeKeyDpc, VolumeKeyDpcRoutine, this);
+    ExInitializeWorkItem(&VolumeKeyWorkItem, VolumeKeyWorker, this);
+
+    due.QuadPart = -10000 * VOLUME_KEY_POLL_MS;
+    KeSetTimerEx(&VolumeKeyTimer, due, VOLUME_KEY_POLL_MS, &VolumeKeyDpc);
+    VolumeKeysActive = TRUE;
+}
+
+/*****************************************************************************
+ * CMiniportTopologyHDA::StopVolumeKeys()
+ *****************************************************************************
+ * Releases the volume keys and waits for a volume change in progress.
+ */
+void
+CMiniportTopologyHDA::
+StopVolumeKeys
+(   void
+)
+{
+    LARGE_INTEGER timeout;
+
+    if (!VolumeKeysActive)
+    {
+        return;
+    }
+    VolumeKeysActive = FALSE;
+
+    VolumeKeys::Unhook();
+    KeCancelTimer(&VolumeKeyTimer);
+    KeRemoveQueueDpc(&VolumeKeyDpc);
+
+    timeout.QuadPart = -10 * 1000 * 1000; // 1 sec
+    KeWaitForSingleObject(&VolumeKeyWorkerIdle, Executive, KernelMode, FALSE, &timeout);
+}
+
+/*****************************************************************************
+ * CMiniportTopologyHDA::VolumeKeyDpcRoutine()
+ *****************************************************************************
+ * Timer routine: hands new key presses to the work item.
+ */
+VOID
+NTAPI
+CMiniportTopologyHDA::
+VolumeKeyDpcRoutine
+(
+    IN      PKDPC   Dpc,
+    IN      PVOID   Context,
+    IN      PVOID   Argument1,
+    IN      PVOID   Argument2
+)
+{
+    CMiniportTopologyHDA *that = (CMiniportTopologyHDA *) Context;
+
+    // Presses made while the work item is busy wait for the next tick.
+    if (that->VolumeKeyWorkQueued)
+    {
+        return;
+    }
+
+    that->VolumeKeySteps = VolumeKeys::TakeSteps();
+    if (that->VolumeKeySteps != 0)
+    {
+        that->VolumeKeyWorkQueued = 1;
+        KeClearEvent(&that->VolumeKeyWorkerIdle);
+        ExQueueWorkItem(&that->VolumeKeyWorkItem, DelayedWorkQueue);
+    }
+}
+
+/*****************************************************************************
+ * CMiniportTopologyHDA::VolumeKeyWorker()
+ *****************************************************************************
+ * Work item: changes the volume at PASSIVE_LEVEL.
+ */
+VOID
+NTAPI
+CMiniportTopologyHDA::
+VolumeKeyWorker
+(
+    IN      PVOID   Context
+)
+{
+    CMiniportTopologyHDA *that = (CMiniportTopologyHDA *) Context;
+
+    that->StepMasterVolume(that->VolumeKeySteps);
+    InterlockedExchange(&that->VolumeKeyWorkQueued, 0);
+    KeSetEvent(&that->VolumeKeyWorkerIdle, IO_NO_INCREMENT, FALSE);
 }

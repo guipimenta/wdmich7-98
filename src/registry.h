@@ -23,6 +23,7 @@ namespace Registry {
 	extern BOOLEAN allowHighRate;
 	extern BOOLEAN allowHighDepth;
 	extern BOOLEAN allowBlindProbe;
+	extern BOOLEAN volumeKeys;
 
 	// OS version detection (cached at driver load)
 	extern BOOLEAN isWin2kOrLater;
